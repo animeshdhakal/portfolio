@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use dioxus::prelude::*;
-use crate::icons::{SkipForwardIcon, RotateCcwIcon, SparklesIcon};
+use leptos::prelude::*;
+use crate::icons::{RotateCcwIcon, SkipForwardIcon, SparklesIcon};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Instruction {
@@ -64,21 +64,21 @@ pub fn get_presets() -> Vec<Preset> {
 }
 
 fn step_cpu(
-    selected_idx: Signal<usize>,
-    mut pc: Signal<usize>,
-    mut clock_cycles: Signal<usize>,
-    mut registers: Signal<[i32; 8]>,
-    mut last_changed: Signal<Option<usize>>,
+    selected_idx: RwSignal<usize>,
+    pc: RwSignal<usize>,
+    clock_cycles: RwSignal<usize>,
+    registers: RwSignal<[i32; 8]>,
+    last_changed: RwSignal<Option<usize>>,
 ) {
     let presets = get_presets();
-    let current_pc = *pc.read();
-    let cur_p = &presets[*selected_idx.read()];
+    let current_pc = pc.get_untracked();
+    let cur_p = &presets[selected_idx.get_untracked()];
     if current_pc >= cur_p.instructions.len() {
         return;
     }
 
     let inst = &cur_p.instructions[current_pc];
-    let mut regs = *registers.read();
+    let mut regs = registers.get_untracked();
 
     match inst.op {
         "ADDI" => {
@@ -117,16 +117,16 @@ fn step_cpu(
     regs[0] = 0;
     registers.set(regs);
     pc.set(current_pc + 1);
-    let next_cycles = *clock_cycles.read() + 1;
+    let next_cycles = clock_cycles.get_untracked() + 1;
     clock_cycles.set(next_cycles);
 }
 
 fn reset_cpu(
-    mut selected_idx: Signal<usize>,
-    mut pc: Signal<usize>,
-    mut clock_cycles: Signal<usize>,
-    mut registers: Signal<[i32; 8]>,
-    mut last_changed: Signal<Option<usize>>,
+    selected_idx: RwSignal<usize>,
+    pc: RwSignal<usize>,
+    clock_cycles: RwSignal<usize>,
+    registers: RwSignal<[i32; 8]>,
+    last_changed: RwSignal<Option<usize>>,
     idx: Option<usize>,
 ) {
     if let Some(i) = idx {
@@ -139,156 +139,180 @@ fn reset_cpu(
 }
 
 #[component]
-pub fn RiscvSimulator() -> Element {
-    let presets = get_presets();
-    let selected_idx = use_signal(|| 0usize);
-    let pc = use_signal(|| 0usize);
-    let clock_cycles = use_signal(|| 0usize);
-    let registers = use_signal(|| [0i32; 8]);
-    let last_changed = use_signal(|| None::<usize>);
+pub fn RiscvSimulator() -> impl IntoView {
+    let presets = StoredValue::new(get_presets());
+    let selected_idx = RwSignal::new(0usize);
+    let pc = RwSignal::new(0usize);
+    let clock_cycles = RwSignal::new(0usize);
+    let registers = RwSignal::new([0i32; 8]);
+    let last_changed = RwSignal::new(None::<usize>);
 
-    let cur_preset = &presets[*selected_idx.read()];
-    let total_instructions = cur_preset.instructions.len();
+    let total_instructions = move || presets.with_value(|ps| ps[selected_idx.get()].instructions.len());
 
-    rsx! {
-        section {
-            id: "simulator",
-            class: "py-20 relative z-10 border-t border-slate-800/80",
-            div { class: "max-w-6xl mx-auto px-4 sm:px-6",
+    view! {
+        <section
+            id="simulator"
+            class="py-20 relative z-10 border-t border-slate-800/80"
+        >
+            <div class="max-w-6xl mx-auto px-4 sm:px-6">
                 // Header
-                div { class: "mb-10",
-                    div { class: "font-mono text-xs text-cyan-400 mb-1 uppercase tracking-widest",
+                <div class="mb-10">
+                    <div class="font-mono text-xs text-cyan-400 mb-1 uppercase tracking-widest">
                         "04 // Micro-Architecture"
-                    }
-                    h2 { class: "text-3xl sm:text-4xl font-bold text-white tracking-tight flex items-center gap-2",
+                    </div>
+                    <h2 class="text-3xl sm:text-4xl font-bold text-white tracking-tight flex items-center gap-2">
                         "RISC-V (RV32I) Simulator"
-                        span { class: "text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-normal",
+                        <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-normal">
                             "Native Rust Engine"
-                        }
-                    }
-                    p { class: "text-slate-400 text-sm mt-2 max-w-2xl",
+                        </span>
+                    </h2>
+                    <p class="text-slate-400 text-sm mt-2 max-w-2xl">
                         "Live 32-bit register file and pipeline simulation running via compiled WebAssembly."
-                    }
-                }
+                    </p>
+                </div>
 
                 // Presets Bar
-                div { class: "flex flex-wrap items-center gap-2 mb-6",
-                    span { class: "text-xs font-mono text-slate-500 flex items-center gap-1",
-                        SparklesIcon { class: "w-3 h-3 text-cyan-400" }
+                <div class="flex flex-wrap items-center gap-2 mb-6">
+                    <span class="text-xs font-mono text-slate-500 flex items-center gap-1">
+                        <SparklesIcon class="w-3 h-3 text-cyan-400" />
                         "Preset:"
-                    }
-                    for (i, p) in presets.iter().enumerate() {
-                        {
-                            let is_sel = *selected_idx.read() == i;
-                            rsx! {
-                                button {
-                                    key: "{p.name}",
-                                    onclick: move |_| reset_cpu(selected_idx, pc, clock_cycles, registers, last_changed, Some(i)),
-                                    class: if is_sel {
+                    </span>
+                    {move || {
+                        let sel = selected_idx.get();
+                        presets.with_value(|ps| {
+                            ps.iter()
+                                .enumerate()
+                                .map(|(i, p)| {
+                                    let is_sel = sel == i;
+                                    let class = if is_sel {
                                         "px-3 py-1.5 rounded-xl font-mono text-xs bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold"
                                     } else {
                                         "px-3 py-1.5 rounded-xl font-mono text-xs bg-[#0d121c] border border-slate-800 text-slate-400 hover:text-white"
-                                    },
-                                    "{p.name}"
-                                }
-                            }
-                        }
-                    }
-                }
+                                    };
+                                    view! {
+                                        <button
+                                            on:click=move |_| reset_cpu(selected_idx, pc, clock_cycles, registers, last_changed, Some(i))
+                                            class=class
+                                        >
+                                            {p.name}
+                                        </button>
+                                    }
+                                })
+                                .collect_view()
+                        })
+                    }}
+                </div>
 
                 // Simulator Window
-                div { class: "rounded-2xl bg-[#090d14] border border-slate-800 shadow-2xl overflow-hidden font-mono text-xs",
+                <div class="rounded-2xl bg-[#090d14] border border-slate-800 shadow-2xl overflow-hidden font-mono text-xs">
                     // Controls Top Bar
-                    div { class: "px-4 py-3 bg-[#0e131d] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3",
-                        div { class: "flex items-center gap-3",
-                            div { class: "flex items-center gap-1.5",
-                                div { class: "w-3 h-3 rounded-full bg-red-500/70" }
-                                div { class: "w-3 h-3 rounded-full bg-amber-500/70" }
-                                div { class: "w-3 h-3 rounded-full bg-emerald-500/70" }
-                            }
-                            span { class: "text-slate-400 text-xs", "RV32I Core: 0x00000000" }
-                        }
+                    <div class="px-4 py-3 bg-[#0e131d] border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-1.5">
+                                <div class="w-3 h-3 rounded-full bg-red-500/70"></div>
+                                <div class="w-3 h-3 rounded-full bg-amber-500/70"></div>
+                                <div class="w-3 h-3 rounded-full bg-emerald-500/70"></div>
+                            </div>
+                            <span class="text-slate-400 text-xs">"RV32I Core: 0x00000000"</span>
+                        </div>
 
-                        div { class: "flex items-center gap-2",
-                            button {
-                                onclick: move |_| step_cpu(selected_idx, pc, clock_cycles, registers, last_changed),
-                                disabled: *pc.read() >= total_instructions,
-                                class: "px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed",
-                                SkipForwardIcon { class: "w-3 h-3" }
-                                span { "Step Clock" }
-                            }
+                        <div class="flex items-center gap-2">
+                            <button
+                                on:click=move |_| step_cpu(selected_idx, pc, clock_cycles, registers, last_changed)
+                                disabled={move || pc.get() >= total_instructions()}
+                                class="px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <SkipForwardIcon class="w-3 h-3" />
+                                <span>"Step Clock"</span>
+                            </button>
 
-                            button {
-                                onclick: move |_| reset_cpu(selected_idx, pc, clock_cycles, registers, last_changed, None),
-                                class: "px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center gap-1.5 transition-colors",
-                                RotateCcwIcon { class: "w-3 h-3" }
-                                span { "Reset" }
-                            }
+                            <button
+                                on:click=move |_| reset_cpu(selected_idx, pc, clock_cycles, registers, last_changed, None)
+                                class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center gap-1.5 transition-colors"
+                            >
+                                <RotateCcwIcon class="w-3 h-3" />
+                                <span>"Reset"</span>
+                            </button>
 
-                            span { class: "text-slate-500 ml-2",
+                            <span class="text-slate-500 ml-2">
                                 "Cycles: "
-                                span { class: "text-cyan-400 font-bold", "{clock_cycles}" }
-                            }
-                        }
-                    }
+                                <span class="text-cyan-400 font-bold">{move || clock_cycles.get()}</span>
+                            </span>
+                        </div>
+                    </div>
 
                     // Content: Instructions & Register File Grid
-                    div { class: "grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-slate-800",
+                    <div class="grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-slate-800">
                         // Left: Instruction Stream
-                        div { class: "md:col-span-7 p-4 space-y-1.5 max-h-[360px] overflow-y-auto bg-black/20",
-                            for (idx, inst) in cur_preset.instructions.iter().enumerate() {
-                                {
-                                    let is_active = *pc.read() == idx;
-                                    rsx! {
-                                        div {
-                                            key: "{idx}",
-                                            class: if is_active {
+                        <div class="md:col-span-7 p-4 space-y-1.5 max-h-[360px] overflow-y-auto bg-black/20">
+                            {move || {
+                                let cur_pc = pc.get();
+                                let sel = selected_idx.get();
+                                presets.with_value(|ps| {
+                                    ps[sel]
+                                        .instructions
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(idx, inst)| {
+                                            let is_active = cur_pc == idx;
+                                            let row_class = if is_active {
                                                 "flex items-center justify-between p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-300"
                                             } else {
                                                 "flex items-center justify-between p-2 rounded-lg hover:bg-white/[0.02] text-slate-300"
-                                            },
-                                            div { class: "flex items-center gap-3 font-mono",
-                                                span { class: "text-slate-600 text-[11px] w-6", "{idx * 4:02X}" }
-                                                span { class: if is_active { "font-bold text-white" } else { "" }, "{inst.raw}" }
+                                            };
+                                            let raw_class = if is_active { "font-bold text-white" } else { "" };
+                                            view! {
+                                                <div class=row_class>
+                                                    <div class="flex items-center gap-3 font-mono">
+                                                        <span class="text-slate-600 text-[11px] w-6">{format!("{:02X}", idx * 4)}</span>
+                                                        <span class=raw_class>{inst.raw}</span>
+                                                    </div>
+                                                    <span class="text-[11px] text-slate-500 italic">{inst.comment}</span>
+                                                </div>
                                             }
-                                            span { class: "text-[11px] text-slate-500 italic", "{inst.comment}" }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                                        })
+                                        .collect_view()
+                                })
+                            }}
+                        </div>
 
                         // Right: Registers (x0..x7)
-                        div { class: "md:col-span-5 p-4 bg-[#0c1018]",
-                            div { class: "text-[11px] text-slate-500 font-semibold mb-3 uppercase tracking-wider",
+                        <div class="md:col-span-5 p-4 bg-[#0c1018]">
+                            <div class="text-[11px] text-slate-500 font-semibold mb-3 uppercase tracking-wider">
                                 "General Purpose Registers (RV32I)"
-                            }
-                            div { class: "grid grid-cols-2 gap-2 font-mono text-xs",
-                                for i in 0..8 {
-                                    {
-                                        let val = registers.read()[i];
-                                        let is_last = *last_changed.read() == Some(i);
-                                        rsx! {
-                                            div {
-                                                key: "{i}",
-                                                class: if is_last {
-                                                    "p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex justify-between items-center transition-colors"
-                                                } else {
-                                                    "p-2 rounded-lg bg-[#111724]/60 border border-slate-800/60 flex justify-between items-center"
-                                                },
-                                                span { class: "text-slate-400 font-bold", "x{i}" }
-                                                span { class: if is_last { "text-emerald-400 font-bold" } else { "text-slate-200" },
-                                                    "{val}"
-                                                }
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+                                {move || {
+                                    let regs = registers.get();
+                                    let changed = last_changed.get();
+                                    (0..8)
+                                        .map(|i| {
+                                            let val = regs[i];
+                                            let is_last = changed == Some(i);
+                                            let box_class = if is_last {
+                                                "p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex justify-between items-center transition-colors"
+                                            } else {
+                                                "p-2 rounded-lg bg-[#111724]/60 border border-slate-800/60 flex justify-between items-center"
+                                            };
+                                            let val_class = if is_last {
+                                                "text-emerald-400 font-bold"
+                                            } else {
+                                                "text-slate-200"
+                                            };
+                                            view! {
+                                                <div class=box_class>
+                                                    <span class="text-slate-400 font-bold">{format!("x{i}")}</span>
+                                                    <span class=val_class>{val}</span>
+                                                </div>
                                             }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+                                        })
+                                        .collect_view()
+                                }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
     }
 }

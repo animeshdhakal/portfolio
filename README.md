@@ -1,9 +1,9 @@
 # Animesh Dhakal // Portfolio
 
-Personal systems engineering portfolio website built with **Rust**, **Dioxus**, and **WebAssembly**.
+Personal systems engineering portfolio website built with **Rust**, **Leptos**, and **WebAssembly**.
 
 ## Tech Stack
-- **Framework:** [Dioxus 0.6](https://dioxuslabs.com/) (Web feature)
+- **Framework:** [Leptos 0.8](https://leptos.dev/) (CSR feature)
 - **Compilation Target:** `wasm32-unknown-unknown`
 - **Build & Bundle:** [Trunk](https://trunk-rs.github.io/trunk/)
 - **Styling:** Tailwind CSS + JetBrains Mono / Inter typography

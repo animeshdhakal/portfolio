@@ -1,14 +1,18 @@
-use dioxus::prelude::*;
+use leptos::prelude::*;
 
-mod icons;
+mod blog;
 mod components;
+mod icons;
+mod markdown;
 
-use components::navbar::Navbar;
-use components::hero::Hero;
+use blog::find_post;
 use components::about::About;
+use components::blog::Blog;
+use components::contact::Contact;
+use components::hero::Hero;
+use components::navbar::Navbar;
 use components::projects::Projects;
 use components::skills::Skills;
-use components::contact::Contact;
 
 pub fn is_dark_mode() -> bool {
     if let Some(window) = web_sys::window() {
@@ -41,24 +45,34 @@ pub fn toggle_dark_mode(is_dark: &mut bool) {
 }
 
 fn main() {
-    dioxus::launch(App);
+    leptos::mount::mount_to_body(App);
+}
+
+fn initial_blog_slug() -> Option<&'static str> {
+    let window = web_sys::window()?;
+    let hash = window.location().hash().ok()?;
+    let slug = hash.strip_prefix("#blog/")?;
+    find_post(slug).map(|p| p.slug)
 }
 
 #[component]
-fn App() -> Element {
-    let is_dark = use_signal(is_dark_mode);
-    use_context_provider(|| is_dark);
+fn App() -> impl IntoView {
+    let is_dark = RwSignal::new(is_dark_mode());
+    let active_post = RwSignal::new(initial_blog_slug());
+    provide_context(is_dark);
+    provide_context(active_post);
 
-    rsx! {
-        div { class: "min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#090a0f] dark:text-zinc-100 font-sans selection:bg-cyan-500/20 selection:text-cyan-800 dark:selection:text-cyan-200 antialiased transition-colors duration-200",
-            Navbar {}
-            main {
-                Hero {}
-                About {}
-                Projects {}
-                Skills {}
-                Contact {}
-            }
-        }
+    view! {
+        <div class="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#090a0f] dark:text-zinc-100 font-sans selection:bg-cyan-500/20 selection:text-cyan-800 dark:selection:text-cyan-200 antialiased transition-colors duration-200">
+            <Navbar />
+            <main>
+                <Hero />
+                <About />
+                <Projects />
+                <Blog />
+                <Skills />
+                <Contact />
+            </main>
+        </div>
     }
 }
